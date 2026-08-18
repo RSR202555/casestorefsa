@@ -30,7 +30,18 @@ export default function ConfirmacaoPage() {
     fetch(`/api/orders/${orderId}`, { credentials: 'include', cache: 'no-store' })
       .then((r) => r.json())
       .then((result: { data?: Order }) => {
-        if (result.data) setOrder(result.data)
+        if (result.data) {
+          setOrder(result.data)
+          // Google Ads Conversion Event for Compra
+          if (typeof window !== 'undefined' && (window as any).gtag) {
+            (window as any).gtag('event', 'conversion', {
+              'send_to': 'AW-18396743412/-JcmCMKB4eMcEPSNoMRE',
+              'value': result.data.total,
+              'currency': 'BRL',
+              'transaction_id': result.data.id
+            });
+          }
+        }
       })
       .catch(() => {})
   }, [orderId])
