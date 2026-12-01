@@ -144,3 +144,40 @@
 .whatsapp-pulse {
   animation: whatsapp-pulse-ring 2s infinite;
 }
+
+/* Christmas Logo Ornaments Animation (compositor-only transform & opacity) */
+@keyframes christmas-hat-sway {
+  0%, 100% {
+    transform: rotate(-14deg) translateY(0);
+  }
+  50% {
+    transform: rotate(-9deg) translateY(-1px);
+  }
+}
+
+@keyframes christmas-sparkle {
+  0%, 100% {
+    opacity: 0.35;
+    transform: scale(0.85) rotate(0deg);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.15) rotate(12deg);
+  }
+}
+
+.animate-christmas-hat {
+  transform-origin: bottom center;
+  animation: christmas-hat-sway 3.8s cubic-bezier(0.77, 0, 0.175, 1) infinite;
+}
+
+.animate-christmas-sparkle {
+  animation: christmas-sparkle 2.6s cubic-bezier(0.77, 0, 0.175, 1) infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-christmas-hat,
+  .animate-christmas-sparkle {
+    animation: none;
+  }
+}
