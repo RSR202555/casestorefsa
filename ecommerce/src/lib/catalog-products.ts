@@ -4,6 +4,14 @@ import { ProductService } from '@/services/product.service'
 import { unstable_noStore as noStore } from 'next/cache'
 
 const FALLBACK_IMAGE = '/images/hero.jpeg'
+const NEW_PRODUCT_WINDOW_MS = 14 * 24 * 60 * 60 * 1000
+
+function isRecentlyCreated(createdAt?: string | null): boolean {
+  if (!createdAt) return false
+  const timestamp = Date.parse(createdAt)
+  if (!Number.isFinite(timestamp)) return false
+  return Date.now() - timestamp <= NEW_PRODUCT_WINDOW_MS
+}
 
 function slugify(value: string) {
   return value
@@ -46,6 +54,7 @@ function mapProduct(product: ProductWithDetails): Product {
   const firstCategory = product.categories[0]
   const categoryName = firstCategory?.name ?? 'Catalogo'
   const categorySlug = firstCategory?.slug
+  const isNew = isRecentlyCreated(product.created_at)
 
   return {
     id: product.id,
@@ -60,7 +69,7 @@ function mapProduct(product: ProductWithDetails): Product {
     images: images.length > 0 ? images : [primaryImage],
     category: categoryName,
     categorySlug,
-    badge: hasPromotion ? 'promo' : 'new',
+    badge: hasPromotion ? 'promo' : isNew ? 'new' : undefined,
     description: product.description ?? 'Fragrancia disponivel no catalogo Case Store.',
     notes: {
       top: product.fragrance_notes.top ?? [],
