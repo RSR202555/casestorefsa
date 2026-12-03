@@ -12,10 +12,9 @@ interface ProductCardProps {
   priority?: boolean
 }
 
-const badgeConfig = {
+const badgeConfig: Record<Exclude<NonNullable<Product['badge']>, 'new'>, { label: string; className: string }> = {
   promo: { label: 'Promoção', className: 'bg-primary-500 text-white' },
   bestseller: { label: 'Mais Vendido', className: 'bg-amber-500 text-white' },
-  new: { label: 'Novo', className: 'bg-neutral-900 text-white' },
   limited: { label: 'Ed. Limitada', className: 'bg-violet-600 text-white' },
 }
 
@@ -44,7 +43,7 @@ export default function ProductCard({ product, priority = false }: ProductCardPr
           />
 
           {/* Badge */}
-          {product.badge && (
+          {product.badge && product.badge !== 'new' && (
             <span
               className={`absolute left-3 top-3 rounded-full px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide ${badgeConfig[product.badge].className}`}
             >
