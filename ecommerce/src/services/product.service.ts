@@ -465,6 +465,7 @@ export const ProductService = {
         description: sanitized.description ?? null,
         sku: input.sku.toUpperCase(),
         price: input.price,
+        card_price: (input as any).card_price ?? null,
         promotional_price: input.promotional_price ?? null,
         fragrance_notes: input.fragrance_notes,
         images: normalizeImageList(input.image_url),
@@ -562,6 +563,7 @@ export const ProductService = {
     if (sanitized.description !== undefined)
       updatePayload.description = sanitized.description ?? null;
     if (input.price !== undefined) updatePayload.price = input.price;
+    if ((input as any).card_price !== undefined) updatePayload.card_price = (input as any).card_price ?? null;
     if (input.promotional_price !== undefined)
       updatePayload.promotional_price = input.promotional_price ?? null;
     if (input.fragrance_notes !== undefined)
@@ -908,6 +910,7 @@ export const ProductService = {
       description: row.description as string | null,
       sku: row.sku as string,
       price,
+      card_price: row.card_price != null ? Number(row.card_price) : null,
       promotional_price: promo,
       effective_price: computeEffectivePrice(price, promo),
       fragrance_notes: {

@@ -62,6 +62,7 @@ function mapProduct(product: ProductWithDetails): Product {
     name: product.name,
     brand: resolveBrand(product),
     price: displayPrice,
+    cardPrice: product.card_price ?? undefined,
     originalPrice: hasPromotion ? product.price : undefined,
     rating: 5,
     reviewCount: 0,

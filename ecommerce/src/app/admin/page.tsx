@@ -2215,7 +2215,7 @@ export default function AdminPage() {
                                   <div className="relative aspect-square w-full overflow-hidden rounded-[20px] bg-neutral-50 mb-3 flex items-center justify-center">
                                     {/* eslint-disable-next-line @next/next/no-img-element */}
                                     <img
-                                      src={productForm.image_url && editingProductId === product.id ? productForm.image_url : (product as any).image_url || '/images/logo.jpeg'}
+                                      src={(productForm.image_url && editingProductId === product.id) ? productForm.image_url : (Array.isArray((product as any).images) && (product as any).images.length > 0 ? (product as any).images[0] : (product as any).image_url || '/images/logo.jpeg')}
                                       alt={product.name}
                                       className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
                                     />
@@ -2323,7 +2323,7 @@ export default function AdminPage() {
                                         <div className="h-10 w-10 flex-shrink-0 overflow-hidden rounded-xl bg-neutral-100">
                                           {/* eslint-disable-next-line @next/next/no-img-element */}
                                           <img
-                                            src={(product as any).image_url || '/images/logo.jpeg'}
+                                            src={Array.isArray((product as any).images) && (product as any).images.length > 0 ? (product as any).images[0] : (product as any).image_url || '/images/logo.jpeg'}
                                             alt={product.name}
                                             className="h-full w-full object-cover"
                                           />

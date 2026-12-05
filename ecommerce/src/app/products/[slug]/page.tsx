@@ -115,10 +115,21 @@ export default async function ProductDetailPage({
               {product.description}
             </p>
 
-            <div className="mt-6 flex items-center gap-3 sm:mt-8">
-              <span className="text-2xl font-bold text-primary-500 sm:text-3xl">
-                {formatCurrency(product.price)}
-              </span>
+            <div className="mt-6 flex flex-wrap items-baseline gap-6 sm:mt-8">
+              <div>
+                <span className="text-xs uppercase tracking-wider text-neutral-500 block mb-1">À vista:</span>
+                <span className="text-2xl font-bold text-neutral-900 sm:text-3xl">
+                  {formatCurrency(product.price)}
+                </span>
+              </div>
+              {product.cardPrice ? (
+                <div>
+                  <span className="text-xs uppercase tracking-wider text-violet-700 font-semibold block mb-1">No cartão:</span>
+                  <span className="text-2xl font-bold text-violet-800 sm:text-3xl">
+                    {formatCurrency(product.cardPrice)}
+                  </span>
+                </div>
+              ) : null}
               {product.originalPrice ? (
                 <span className="text-lg text-neutral-400 line-through">
                   {formatCurrency(product.originalPrice)}

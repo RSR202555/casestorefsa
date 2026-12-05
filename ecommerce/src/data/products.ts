@@ -4,6 +4,7 @@ export interface Product {
   name: string
   brand: string
   price: number
+  cardPrice?: number
   originalPrice?: number
   rating: number
   reviewCount: number
