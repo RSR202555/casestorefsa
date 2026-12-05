@@ -2411,24 +2411,6 @@ export default function AdminPage() {
                         </div>
                       ) : null}
                     </article>
-                                    >
-                                      Excluir
-                                    </button>
-                                  </div>
-                                </td>
-                              </tr>
-                            ))}
-                            {!productsLoading && filteredProducts.length === 0 ? (
-                              <tr>
-                                <td colSpan={6} className="px-4 py-8 text-center text-sm text-neutral-400">
-                                  Nenhum produto cadastrado ainda.
-                                </td>
-                              </tr>
-                            ) : null}
-                          </tbody>
-                        </table>
-                      </div>
-                    </article>
                   </section>
                 ) : null}
 
