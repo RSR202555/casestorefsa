@@ -465,7 +465,7 @@ export const ProductService = {
         description: sanitized.description ?? null,
         sku: input.sku.toUpperCase(),
         price: input.price,
-        card_price: (input as any).card_price ?? null,
+        card_price: input.card_price ?? null,
         promotional_price: input.promotional_price ?? null,
         fragrance_notes: input.fragrance_notes,
         images: normalizeImageList(input.image_url),
@@ -501,6 +501,7 @@ export const ProductService = {
           description: sanitized.description ?? null,
           sku: input.sku.toUpperCase(),
           price: input.price,
+          card_price: input.card_price ?? null,
           promotional_price: input.promotional_price ?? null,
           stock_quantity: input.initial_stock ?? 0,
           reserved_stock: 0,
@@ -563,7 +564,7 @@ export const ProductService = {
     if (sanitized.description !== undefined)
       updatePayload.description = sanitized.description ?? null;
     if (input.price !== undefined) updatePayload.price = input.price;
-    if ((input as any).card_price !== undefined) updatePayload.card_price = (input as any).card_price ?? null;
+    if (input.card_price !== undefined) updatePayload.card_price = input.card_price ?? null;
     if (input.promotional_price !== undefined)
       updatePayload.promotional_price = input.promotional_price ?? null;
     if (input.fragrance_notes !== undefined)
@@ -595,6 +596,7 @@ export const ProductService = {
       }
       if (sanitized.description !== undefined) legacyPayload.description = sanitized.description ?? null;
       if (input.price !== undefined) legacyPayload.price = input.price;
+      if (input.card_price !== undefined) legacyPayload.card_price = input.card_price ?? null;
       if (input.promotional_price !== undefined) legacyPayload.promotional_price = input.promotional_price ?? null;
       legacyPayload = withLegacyFragranceFields(legacyPayload, input.fragrance_notes);
       if (input.image_url !== undefined) {

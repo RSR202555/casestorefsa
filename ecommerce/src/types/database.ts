@@ -68,6 +68,7 @@ export interface DbProduct {
   description: string | null;
   sku: string;
   price: number;
+  card_price: number | null;
   promotional_price: number | null;
   fragrance_notes: FragranceNotes;
   images: string[];
