@@ -50,6 +50,7 @@ export interface ProductWithDetails {
   description: string | null;
   sku: string;
   price: number;
+  card_price: number | null;
   promotional_price: number | null;
   effective_price: number;
   fragrance_notes: import('./database').FragranceNotes;

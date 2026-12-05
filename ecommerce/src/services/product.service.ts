@@ -862,6 +862,7 @@ export const ProductService = {
         description: (row.description as string | null) ?? null,
         sku: (row.sku as string) ?? '',
         price,
+        card_price: row.card_price != null ? Number(row.card_price) : null,
         promotional_price: promo,
         effective_price: computeEffectivePrice(price, promo),
         fragrance_notes: {
