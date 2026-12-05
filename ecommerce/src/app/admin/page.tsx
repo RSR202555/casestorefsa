@@ -1233,7 +1233,7 @@ export default function AdminPage() {
 
   function handleCancelEdit() {
     setEditingProductId(null)
-    setProductForm({ name: '', sku: '', description: '', image_url: '', price: '', promotional_price: '', initial_stock: '' })
+    setProductForm({ name: '', sku: '', description: '', image_url: '', price: '', card_price: '', promotional_price: '', initial_stock: '' })
     setProductSizes([])
     setEditFragranceNotes({ top: [], heart: [], base: [] })
     setSelectedCategoryIds([])
