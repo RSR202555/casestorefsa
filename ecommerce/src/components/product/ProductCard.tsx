@@ -103,10 +103,21 @@ export default function ProductCard({ product, priority = false }: ProductCardPr
           </div>
 
           {/* Price */}
-          <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
-            <span className="text-sm font-bold text-primary-500 sm:text-base">
-              R$ {product.price.toFixed(2).replace('.', ',')}
-            </span>
+          <div className="space-y-1">
+            <div className="flex items-baseline gap-1.5">
+              <span className="text-[11px] text-neutral-500">À vista:</span>
+              <span className="text-sm font-bold text-neutral-900 sm:text-base">
+                R$ {product.price.toFixed(2).replace('.', ',')}
+              </span>
+            </div>
+            {product.cardPrice ? (
+              <div className="flex items-baseline gap-1.5">
+                <span className="text-[11px] text-violet-700 font-semibold">Cartão:</span>
+                <span className="text-xs font-bold text-violet-800 sm:text-sm">
+                  R$ {product.cardPrice.toFixed(2).replace('.', ',')}
+                </span>
+              </div>
+            ) : null}
             {product.originalPrice && (
               <span className="text-xs text-neutral-400 line-through">
                 R$ {product.originalPrice.toFixed(2).replace('.', ',')}
