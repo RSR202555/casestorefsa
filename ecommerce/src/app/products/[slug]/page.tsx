@@ -11,6 +11,7 @@ import {
 } from '@/lib/catalog-products'
 
 export const dynamic = 'force-dynamic'
+export const fetchCache = 'force-no-store'
 
 type ProductDetailPageProps = {
   params: Promise<{

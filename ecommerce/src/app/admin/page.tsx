@@ -54,6 +54,7 @@ type ProductsPayload = {
       name: string
       sku: string
       price: number
+      card_price: number | null
       promotional_price: number | null
       is_active: boolean
       categories: Array<{ id: string; name: string; slug: string }>
@@ -217,6 +218,23 @@ function formatCurrency(value: number) {
   }).format(value)
 }
 
+function formatPrice(value: number) {
+  return new Intl.NumberFormat('pt-BR', {
+    style: 'currency',
+    currency: 'BRL',
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(value)
+}
+
+function parseOptionalPriceInput(raw: string): number | null {
+  const trimmed = raw.trim().replace(',', '.')
+  if (!trimmed) return null
+  const parsed = Number(trimmed)
+  if (!Number.isFinite(parsed) || parsed <= 0) return Number.NaN
+  return parsed
+}
+
 function formatCompact(value: number) {
   return new Intl.NumberFormat('pt-BR').format(value)
 }
@@ -316,6 +334,10 @@ export default function AdminPage() {
   const [productCreating, setProductCreating] = useState(false)
   const [editingProductId, setEditingProductId] = useState<string | null>(null)
   const [productSaving, setProductSaving] = useState(false)
+  const [productFeedback, setProductFeedback] = useState<{
+    type: 'success' | 'error'
+    message: string
+  } | null>(null)
   const [categories, setCategories] = useState<Category[]>([])
   const [selectedCategoryIds, setSelectedCategoryIds] = useState<string[]>([])
   const [categoryForm, setCategoryForm] = useState({ name: '', slug: '', description: '' })
@@ -1082,10 +1104,29 @@ export default function AdminPage() {
     event.preventDefault()
     if (productCreating) return
     setPanelNotice(null)
+    setProductFeedback(null)
 
-    const priceValue = Number(productForm.price)
+    const priceValue = Number(productForm.price.trim().replace(',', '.'))
     if (!productForm.price || priceValue <= 0 || isNaN(priceValue)) {
-      setPanelNotice('Informe um preco valido (maior que zero)')
+      const msg = 'Informe um preco valido (maior que zero)'
+      setPanelNotice(msg)
+      setProductFeedback({ type: 'error', message: msg })
+      return
+    }
+
+    const cardPriceValue = parseOptionalPriceInput(productForm.card_price)
+    if (cardPriceValue !== null && isNaN(cardPriceValue)) {
+      const msg = 'Informe um preco no cartao valido (maior que zero)'
+      setPanelNotice(msg)
+      setProductFeedback({ type: 'error', message: msg })
+      return
+    }
+
+    const promoPriceValue = parseOptionalPriceInput(productForm.promotional_price)
+    if (promoPriceValue !== null && isNaN(promoPriceValue)) {
+      const msg = 'Informe um preco promocional valido (maior que zero)'
+      setPanelNotice(msg)
+      setProductFeedback({ type: 'error', message: msg })
       return
     }
 
@@ -1100,9 +1141,9 @@ export default function AdminPage() {
           sku: productForm.sku,
           description: productForm.description || undefined,
           image_url: productImageFile ? undefined : productForm.image_url || undefined,
-          price: Number(productForm.price),
-          card_price: productForm.card_price ? Number(productForm.card_price) : null,
-          promotional_price: productForm.promotional_price ? Number(productForm.promotional_price) : null,
+          price: priceValue,
+          card_price: cardPriceValue,
+          promotional_price: promoPriceValue,
           fragrance_notes: {
             top: [],
             heart: [],
@@ -1157,12 +1198,18 @@ export default function AdminPage() {
       setSelectedCategoryIds([])
       await refreshProducts()
       if (imageUploadError) {
-        setPanelNotice(`Produto cadastrado, mas o upload da imagem falhou: ${imageUploadError}`)
+        const msg = `Produto cadastrado, mas o upload da imagem falhou: ${imageUploadError}`
+        setPanelNotice(msg)
+        setProductFeedback({ type: 'error', message: msg })
       } else {
-        setPanelNotice(productImageFile ? 'Produto e imagem cadastrados com sucesso' : 'Produto cadastrado com sucesso')
+        const msg = productImageFile ? 'Produto e imagem cadastrados com sucesso' : 'Produto cadastrado com sucesso'
+        setPanelNotice(msg)
+        setProductFeedback({ type: 'success', message: msg })
       }
     } catch (err) {
-      setPanelNotice(err instanceof Error ? err.message : 'Erro ao cadastrar produto')
+      const msg = err instanceof Error ? err.message : 'Erro ao cadastrar produto'
+      setPanelNotice(msg)
+      setProductFeedback({ type: 'error', message: msg })
     } finally {
       setProductCreating(false)
     }
@@ -1191,6 +1238,7 @@ export default function AdminPage() {
 
   async function handleStartEdit(id: string) {
     setPanelNotice(null)
+    setProductFeedback(null)
     try {
       const response = await fetch(`/api/products/${id}`, { credentials: 'include', cache: 'no-store' })
       const result = await response.json()
@@ -1227,12 +1275,15 @@ export default function AdminPage() {
       setProductImagePreview(primaryImage)
       setEditingProductId(id)
     } catch (err) {
-      setPanelNotice(err instanceof Error ? err.message : 'Erro ao carregar produto')
+      const msg = err instanceof Error ? err.message : 'Erro ao carregar produto'
+      setPanelNotice(msg)
+      setProductFeedback({ type: 'error', message: msg })
     }
   }
 
   function handleCancelEdit() {
     setEditingProductId(null)
+    setProductFeedback(null)
     setProductForm({ name: '', sku: '', description: '', image_url: '', price: '', card_price: '', promotional_price: '', initial_stock: '' })
     setProductSizes([])
     setEditFragranceNotes({ top: [], heart: [], base: [] })
@@ -1245,10 +1296,29 @@ export default function AdminPage() {
     event.preventDefault()
     if (!editingProductId || productSaving) return
     setPanelNotice(null)
+    setProductFeedback(null)
 
-    const priceValue = Number(productForm.price)
+    const priceValue = Number(productForm.price.trim().replace(',', '.'))
     if (!productForm.price || priceValue <= 0 || isNaN(priceValue)) {
-      setPanelNotice('Informe um preco valido (maior que zero)')
+      const msg = 'Informe um preco valido (maior que zero)'
+      setPanelNotice(msg)
+      setProductFeedback({ type: 'error', message: msg })
+      return
+    }
+
+    const cardPriceValue = parseOptionalPriceInput(productForm.card_price)
+    if (cardPriceValue !== null && isNaN(cardPriceValue)) {
+      const msg = 'Informe um preco no cartao valido (maior que zero)'
+      setPanelNotice(msg)
+      setProductFeedback({ type: 'error', message: msg })
+      return
+    }
+
+    const promoPriceValue = parseOptionalPriceInput(productForm.promotional_price)
+    if (promoPriceValue !== null && isNaN(promoPriceValue)) {
+      const msg = 'Informe um preco promocional valido (maior que zero)'
+      setPanelNotice(msg)
+      setProductFeedback({ type: 'error', message: msg })
       return
     }
 
@@ -1262,9 +1332,9 @@ export default function AdminPage() {
           name: productForm.name,
           description: productForm.description || undefined,
           image_url: productImageFile ? undefined : productForm.image_url || undefined,
-          price: Number(productForm.price),
-          card_price: productForm.card_price ? Number(productForm.card_price) : null,
-          promotional_price: productForm.promotional_price ? Number(productForm.promotional_price) : null,
+          price: priceValue,
+          card_price: cardPriceValue,
+          promotional_price: promoPriceValue,
           is_active: editProductActive,
           category_ids: selectedCategoryIds,
           fragrance_notes: {
@@ -1298,9 +1368,13 @@ export default function AdminPage() {
 
       handleCancelEdit()
       await refreshProducts()
-      setPanelNotice(imageUploadError ? `Produto atualizado, mas o upload da imagem falhou: ${imageUploadError}` : 'Produto atualizado com sucesso')
+      const msg = imageUploadError ? `Produto atualizado, mas o upload da imagem falhou: ${imageUploadError}` : 'Produto atualizado com sucesso'
+      setPanelNotice(msg)
+      setProductFeedback({ type: imageUploadError ? 'error' : 'success', message: msg })
     } catch (err) {
-      setPanelNotice(err instanceof Error ? err.message : 'Erro ao atualizar produto')
+      const msg = err instanceof Error ? err.message : 'Erro ao atualizar produto'
+      setPanelNotice(msg)
+      setProductFeedback({ type: 'error', message: msg })
     } finally {
       setProductSaving(false)
     }
@@ -1973,44 +2047,67 @@ export default function AdminPage() {
                           </div>
                         ) : null}
                         <div className={`grid gap-4 ${editingProductId ? 'sm:grid-cols-3' : 'sm:grid-cols-4'}`}>
-                          <input
-                            type="number"
-                            step="0.01"
-                            min="0.01"
-                            value={productForm.price}
-                            onChange={(event) => setProductForm((prev) => ({ ...prev, price: event.target.value }))}
-                            className="rounded-2xl border border-neutral-200 px-4 py-3"
-                            placeholder="Preço à vista"
-                            required
-                            disabled={productCreating || productSaving}
-                          />
-                          <input
-                            type="number"
-                            step="0.01"
-                            min="0"
-                            value={productForm.card_price}
-                            onChange={(event) => setProductForm((prev) => ({ ...prev, card_price: event.target.value }))}
-                            className="rounded-2xl border border-neutral-200 px-4 py-3"
-                            placeholder="Preço no cartão"
-                          />
-                          <input
-                            type="number"
-                            step="0.01"
-                            min="0"
-                            value={productForm.promotional_price}
-                            onChange={(event) => setProductForm((prev) => ({ ...prev, promotional_price: event.target.value }))}
-                            className="rounded-2xl border border-neutral-200 px-4 py-3"
-                            placeholder="Promo à vista"
-                          />
-                          {!editingProductId ? (
+                          <div>
+                            <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-neutral-500">
+                              Preço à vista
+                            </label>
                             <input
                               type="number"
-                              min="0"
-                              value={productForm.initial_stock}
-                              onChange={(event) => setProductForm((prev) => ({ ...prev, initial_stock: event.target.value }))}
-                              className="rounded-2xl border border-neutral-200 px-4 py-3"
-                              placeholder="Estoque"
+                              step="0.01"
+                              min="0.01"
+                              value={productForm.price}
+                              onChange={(event) => setProductForm((prev) => ({ ...prev, price: event.target.value }))}
+                              className="w-full rounded-2xl border border-neutral-200 px-4 py-3"
+                              placeholder="Preço à vista"
+                              required
+                              disabled={productCreating || productSaving}
                             />
+                          </div>
+                          <div>
+                            <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-violet-700">
+                              Preço no cartão
+                            </label>
+                            <input
+                              type="number"
+                              step="0.01"
+                              min="0.01"
+                              value={productForm.card_price}
+                              onChange={(event) => setProductForm((prev) => ({ ...prev, card_price: event.target.value }))}
+                              className="w-full rounded-2xl border border-neutral-200 px-4 py-3"
+                              placeholder="Preço no cartão"
+                              disabled={productCreating || productSaving}
+                            />
+                          </div>
+                          <div>
+                            <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-neutral-500">
+                              Promo à vista
+                            </label>
+                            <input
+                              type="number"
+                              step="0.01"
+                              min="0.01"
+                              value={productForm.promotional_price}
+                              onChange={(event) => setProductForm((prev) => ({ ...prev, promotional_price: event.target.value }))}
+                              className="w-full rounded-2xl border border-neutral-200 px-4 py-3"
+                              placeholder="Promo à vista"
+                              disabled={productCreating || productSaving}
+                            />
+                          </div>
+                          {!editingProductId ? (
+                            <div>
+                              <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-neutral-500">
+                                Estoque
+                              </label>
+                              <input
+                                type="number"
+                                min="0"
+                                value={productForm.initial_stock}
+                                onChange={(event) => setProductForm((prev) => ({ ...prev, initial_stock: event.target.value }))}
+                                className="w-full rounded-2xl border border-neutral-200 px-4 py-3"
+                                placeholder="Estoque"
+                                disabled={productCreating || productSaving}
+                              />
+                            </div>
                           ) : null}
                         </div>
                         <div className="rounded-[24px] border border-neutral-200 p-4">
@@ -2101,6 +2198,17 @@ export default function AdminPage() {
                             />
                             <span className="text-sm font-medium text-neutral-700">Produto ativo (visivel na vitrine)</span>
                           </label>
+                        ) : null}
+                        {productFeedback ? (
+                          <div
+                            className={`rounded-2xl border px-4 py-3 text-sm font-medium ${
+                              productFeedback.type === 'error'
+                                ? 'border-rose-200 bg-rose-50 text-rose-700'
+                                : 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                            }`}
+                          >
+                            {productFeedback.message}
+                          </div>
                         ) : null}
                         <button
                           type="submit"
@@ -2249,17 +2357,17 @@ export default function AdminPage() {
                                   <div className="mt-2 space-y-1">
                                     <div className="flex items-baseline justify-between">
                                       <span className="text-xs text-neutral-500">À vista:</span>
-                                      <span className="text-base font-bold text-neutral-900">{formatCurrency(product.price)}</span>
+                                      <span className="text-base font-bold text-neutral-900">{formatPrice(product.price)}</span>
                                     </div>
-                                    {(product as any).card_price ? (
+                                    {product.card_price ? (
                                       <div className="flex items-baseline justify-between">
                                         <span className="text-xs text-neutral-500">No cartão:</span>
-                                        <span className="text-sm font-semibold text-violet-700">{formatCurrency((product as any).card_price)}</span>
+                                        <span className="text-sm font-semibold text-violet-700">{formatPrice(product.card_price)}</span>
                                       </div>
                                     ) : null}
                                     {product.promotional_price ? (
                                       <div className="text-right">
-                                        <span className="text-[10px] text-rose-500 font-semibold">Promo: {formatCurrency(product.promotional_price)}</span>
+                                        <span className="text-[10px] text-rose-500 font-semibold">Promo: {formatPrice(product.promotional_price)}</span>
                                       </div>
                                     ) : null}
                                   </div>
@@ -2344,9 +2452,9 @@ export default function AdminPage() {
                                     </td>
                                     <td className="px-4 py-4 text-sm font-mono text-neutral-500">{product.sku}</td>
                                     <td className="px-4 py-4">
-                                      <div className="font-semibold text-neutral-900">{formatCurrency(product.price)}</div>
-                                      {(product as any).card_price ? (
-                                        <div className="text-xs text-violet-700">Cartão: {formatCurrency((product as any).card_price)}</div>
+                                      <div className="font-semibold text-neutral-900">{formatPrice(product.price)}</div>
+                                      {product.card_price ? (
+                                        <div className="text-xs text-violet-700">Cartão: {formatPrice(product.card_price)}</div>
                                       ) : null}
                                     </td>
                                     <td className="px-4 py-4 text-sm">

@@ -5,6 +5,7 @@ import { getCatalogProducts } from '@/lib/catalog-products'
 import { createServiceClient } from '@/lib/supabase/server'
 
 export const dynamic = 'force-dynamic'
+export const fetchCache = 'force-no-store'
 
 type ProductsPageProps = {
   searchParams?:

@@ -17,6 +17,7 @@ import type {
 
 type FragranceNotesInput = ProductWithDetails['fragrance_notes'];
 const LEGACY_SIZES_MARKER = '__sizes__:';
+const LEGACY_CARD_PRICE_MARKER = '__card_price__:';
 
 // ── Helpers ────────────────────────────────────────────────────────────────
 
@@ -48,6 +49,22 @@ function isLegacySchemaError(error: { message?: string; code?: string } | null):
   );
 }
 
+function isMissingColumnError(
+  error: { message?: string; code?: string } | null,
+  columnName: string
+): boolean {
+  if (!error) return false;
+  const message = (error.message ?? '').toLowerCase();
+  const column = columnName.toLowerCase();
+  const isSchemaError =
+    error.code === 'PGRST204' ||
+    error.code === '42703' ||
+    message.includes('schema cache') ||
+    message.includes('does not exist') ||
+    message.includes('column');
+  return isSchemaError && message.includes(column);
+}
+
 function splitLegacyNotes(value: unknown): string[] {
   if (typeof value !== 'string' || value.trim().length === 0) return [];
 
@@ -62,38 +79,73 @@ function extractLegacySizes(value: unknown): FragranceNotesInput['sizes'] {
     return undefined;
   }
 
-  const markerIndex = value.indexOf(LEGACY_SIZES_MARKER);
-  const raw = value.slice(markerIndex + LEGACY_SIZES_MARKER.length).trim();
+  const match = value.match(/__sizes__:([^\r\n]+)/);
+  if (!match) return undefined;
 
   try {
-    return normalizeSizes(JSON.parse(raw));
+    return normalizeSizes(JSON.parse(match[1].trim()));
   } catch {
     return undefined;
   }
 }
 
-function stripLegacySizesMarker(value: unknown): string {
-  if (typeof value !== 'string' || !value.includes(LEGACY_SIZES_MARKER)) {
-    return typeof value === 'string' ? value : '';
+function extractLegacyCardPrice(value: unknown): number | null {
+  if (typeof value !== 'string' || !value.includes(LEGACY_CARD_PRICE_MARKER)) {
+    return null;
   }
 
-  return value.slice(0, value.indexOf(LEGACY_SIZES_MARKER)).trim();
+  const match = value.match(/__card_price__:([^\r\n]+)/);
+  if (!match) return null;
+
+  const parsed = Number(match[1].trim());
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
 }
 
-function joinLegacyNotesWithSizes(
-  notes: string[] = [],
-  sizes: FragranceNotesInput['sizes']
-): string {
-  const baseNotes = notes.join(', ');
+function extractNotesCardPrice(value: unknown): number | null {
+  if (!value || typeof value !== 'object') return null;
+  const raw = (value as Record<string, unknown>).card_price;
+  if (raw == null) return null;
+  const parsed = Number(raw);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+}
 
-  if (!sizes || sizes.length === 0) {
-    return baseNotes;
+function stripLegacyMarkers(value: unknown): string {
+  if (typeof value !== 'string') return '';
+
+  return value
+    .split(/\r?\n/)
+    .map((line) => {
+      let cleaned = line;
+      for (const marker of [LEGACY_SIZES_MARKER, LEGACY_CARD_PRICE_MARKER]) {
+        const idx = cleaned.indexOf(marker);
+        if (idx !== -1) {
+          cleaned = cleaned.slice(0, idx);
+        }
+      }
+      return cleaned.trim();
+    })
+    .filter(Boolean)
+    .join(', ');
+}
+
+function joinLegacyNotesWithMarkers(
+  notes: string[] = [],
+  sizes: FragranceNotesInput['sizes'],
+  cardPrice?: number | null
+): string {
+  const parts: string[] = [];
+  const baseNotes = notes.join(', ').trim();
+  if (baseNotes) parts.push(baseNotes);
+
+  if (sizes && sizes.length > 0) {
+    parts.push(`${LEGACY_SIZES_MARKER}${JSON.stringify(sizes)}`);
   }
 
-  const payload = JSON.stringify(sizes);
-  return baseNotes
-    ? `${baseNotes}\n${LEGACY_SIZES_MARKER}${payload}`
-    : `${LEGACY_SIZES_MARKER}${payload}`;
+  if (cardPrice != null && Number.isFinite(cardPrice) && cardPrice > 0) {
+    parts.push(`${LEGACY_CARD_PRICE_MARKER}${cardPrice}`);
+  }
+
+  return parts.join('\n');
 }
 
 function normalizeNoteList(value: unknown, fallback: string[] = []): string[] {
@@ -145,20 +197,36 @@ function normalizeFragranceNotes(
   };
 }
 
+function withCardPriceInNotes(
+  fragranceNotes: FragranceNotesInput | undefined,
+  cardPrice: number | null | undefined
+): Record<string, unknown> {
+  const cleanNotes = normalizeFragranceNotes(fragranceNotes);
+  if (cardPrice != null && Number.isFinite(cardPrice) && cardPrice > 0) {
+    return { ...cleanNotes, card_price: cardPrice };
+  }
+  return cleanNotes as unknown as Record<string, unknown>;
+}
+
 function withLegacyFragranceFields(
   payload: Record<string, unknown>,
-  fragranceNotes: FragranceNotesInput | undefined
+  fragranceNotes: FragranceNotesInput | undefined,
+  fallbackCardPrice?: number | null
 ): Record<string, unknown> {
   if (fragranceNotes === undefined) return payload;
 
   return {
     ...payload,
-    fragrance_notes: fragranceNotes,
+    fragrance_notes:
+      fallbackCardPrice !== undefined
+        ? withCardPriceInNotes(fragranceNotes, fallbackCardPrice)
+        : normalizeFragranceNotes(fragranceNotes),
     fragrance_top: (fragranceNotes.top ?? []).join(', '),
     fragrance_heart: (fragranceNotes.heart ?? []).join(', '),
-    fragrance_base: joinLegacyNotesWithSizes(
+    fragrance_base: joinLegacyNotesWithMarkers(
       fragranceNotes.base ?? [],
-      fragranceNotes.sizes
+      fragranceNotes.sizes,
+      fallbackCardPrice
     ),
   };
 }
@@ -168,20 +236,34 @@ async function runLegacyProductWrite(
     data: Record<string, unknown> | null;
     error: { message?: string; code?: string } | null;
   }>,
-  payload: Record<string, unknown>
+  payload: Record<string, unknown>,
+  fallbackNotes?: FragranceNotesInput,
+  fallbackCardPrice?: number | null
 ): Promise<Record<string, unknown>> {
-  const payloads = 'fragrance_notes' in payload
-    ? [
-        payload,
-        Object.fromEntries(
-          Object.entries(payload).filter(([key]) => key !== 'fragrance_notes')
-        ),
-      ]
-    : [payload];
+  const withoutKey = (obj: Record<string, unknown>, keyToOmit: string) =>
+    Object.fromEntries(Object.entries(obj).filter(([key]) => key !== keyToOmit));
+
+  const candidates: Record<string, unknown>[] = [payload];
+
+  if ('fragrance_notes' in payload) {
+    candidates.push(withoutKey(payload, 'fragrance_notes'));
+  }
+
+  // Fallback caso a coluna card_price ainda não exista no banco legado
+  if ('card_price' in payload) {
+    const baseWithoutCardCol = withoutKey(payload, 'card_price');
+    const embeddedPayload = fallbackNotes
+      ? withLegacyFragranceFields(baseWithoutCardCol, fallbackNotes, fallbackCardPrice)
+      : baseWithoutCardCol;
+    candidates.push(embeddedPayload);
+    if ('fragrance_notes' in embeddedPayload) {
+      candidates.push(withoutKey(embeddedPayload, 'fragrance_notes'));
+    }
+  }
 
   let lastError: { message?: string; code?: string } | null = null;
 
-  for (const candidate of payloads) {
+  for (const candidate of candidates) {
     const result = await queryFactory(candidate);
 
     if (!result.error && result.data) {
@@ -190,7 +272,7 @@ async function runLegacyProductWrite(
 
     lastError = result.error;
 
-    if (!('fragrance_notes' in candidate) || !isLegacySchemaError(result.error)) {
+    if (!isLegacySchemaError(result.error)) {
       break;
     }
   }
@@ -458,23 +540,40 @@ export const ProductService = {
       throw new Error(`SKU '${input.sku}' já está em uso`);
     }
 
-    const { data: product, error } = await supabase
+    const baseInsertPayload = {
+      name: sanitized.name,
+      description: sanitized.description ?? null,
+      sku: input.sku.toUpperCase(),
+      price: input.price,
+      promotional_price: input.promotional_price ?? null,
+      images: normalizeImageList(input.image_url),
+      is_active: input.is_active,
+      created_by: createdBy,
+      updated_by: createdBy,
+    };
+
+    let { data: product, error } = await supabase
       .from('products')
       .insert({
-        name: sanitized.name,
-        description: sanitized.description ?? null,
-        sku: input.sku.toUpperCase(),
-        price: input.price,
+        ...baseInsertPayload,
         card_price: input.card_price ?? null,
-        promotional_price: input.promotional_price ?? null,
-        fragrance_notes: input.fragrance_notes,
-        images: normalizeImageList(input.image_url),
-        is_active: input.is_active,
-        created_by: createdBy,
-        updated_by: createdBy,
+        fragrance_notes: normalizeFragranceNotes(input.fragrance_notes),
       })
       .select()
       .single();
+
+    if (error && isMissingColumnError(error, 'card_price')) {
+      const retryModern = await supabase
+        .from('products')
+        .insert({
+          ...baseInsertPayload,
+          fragrance_notes: withCardPriceInNotes(input.fragrance_notes, input.card_price),
+        })
+        .select()
+        .single();
+      product = retryModern.data;
+      error = retryModern.error;
+    }
 
     let newProductId: string;
     let auditPayload: Record<string, unknown>;
@@ -519,7 +618,9 @@ export const ProductService = {
             .insert(payload)
             .select()
             .single(),
-        legacyPayload
+        legacyPayload,
+        input.fragrance_notes,
+        input.card_price
       );
 
       newProductId = legacyData.id as string;
@@ -567,18 +668,41 @@ export const ProductService = {
     if (input.card_price !== undefined) updatePayload.card_price = input.card_price ?? null;
     if (input.promotional_price !== undefined)
       updatePayload.promotional_price = input.promotional_price ?? null;
-    if (input.fragrance_notes !== undefined)
-      updatePayload.fragrance_notes = input.fragrance_notes;
+    if (input.fragrance_notes !== undefined) {
+      updatePayload.fragrance_notes = normalizeFragranceNotes(input.fragrance_notes);
+    } else if (input.card_price === null) {
+      updatePayload.fragrance_notes = normalizeFragranceNotes(current.fragrance_notes);
+    }
     if (input.image_url !== undefined)
       updatePayload.images = normalizeImageList(input.image_url);
     if (input.is_active !== undefined) updatePayload.is_active = input.is_active;
 
-    const { data, error } = await supabase
+    let { data, error } = await supabase
       .from('products')
       .update(updatePayload)
       .eq('id', id)
       .select()
       .single();
+
+    if (error && isMissingColumnError(error, 'card_price')) {
+      const { card_price: _omittedCardPrice, ...payloadWithoutCardCol } = updatePayload;
+      const effectiveCardPrice =
+        input.card_price !== undefined ? input.card_price : current.card_price;
+      const retryModern = await supabase
+        .from('products')
+        .update({
+          ...payloadWithoutCardCol,
+          fragrance_notes: withCardPriceInNotes(
+            input.fragrance_notes ?? current.fragrance_notes,
+            effectiveCardPrice
+          ),
+        })
+        .eq('id', id)
+        .select()
+        .single();
+      data = retryModern.data;
+      error = retryModern.error;
+    }
 
     let updatedData: Record<string, unknown>;
 
@@ -589,6 +713,10 @@ export const ProductService = {
       updatedData = data as unknown as Record<string, unknown>;
     } else if (isLegacySchemaError(error) || error.code === '42703') {
       let legacyPayload: Record<string, unknown> = {};
+      const effectiveCardPrice =
+        input.card_price !== undefined ? input.card_price : current.card_price;
+      const notesToWrite =
+        input.fragrance_notes ?? (input.card_price === null ? current.fragrance_notes : undefined);
 
       if (sanitized.name !== undefined) {
         legacyPayload.name = sanitized.name;
@@ -598,7 +726,7 @@ export const ProductService = {
       if (input.price !== undefined) legacyPayload.price = input.price;
       if (input.card_price !== undefined) legacyPayload.card_price = input.card_price ?? null;
       if (input.promotional_price !== undefined) legacyPayload.promotional_price = input.promotional_price ?? null;
-      legacyPayload = withLegacyFragranceFields(legacyPayload, input.fragrance_notes);
+      legacyPayload = withLegacyFragranceFields(legacyPayload, notesToWrite);
       if (input.image_url !== undefined) {
         legacyPayload.image_urls = normalizeImageList(input.image_url);
       }
@@ -613,7 +741,9 @@ export const ProductService = {
             .eq('id', id)
             .select()
             .single(),
-        legacyPayload
+        legacyPayload,
+        input.fragrance_notes ?? current.fragrance_notes,
+        effectiveCardPrice
       );
 
       if (input.category_ids !== undefined) {
@@ -852,10 +982,13 @@ export const ProductService = {
       const reservedStock = Number(row.reserved_stock ?? 0);
       const lowStockThreshold = Number(row.low_stock_threshold ?? 0);
       const legacySizes = extractLegacySizes(row.fragrance_base);
+      const fallbackCardPrice =
+        extractNotesCardPrice(row.fragrance_notes) ??
+        extractLegacyCardPrice(row.fragrance_base);
       const legacyNotes = {
         top: splitLegacyNotes(row.fragrance_top),
         heart: splitLegacyNotes(row.fragrance_heart),
-        base: splitLegacyNotes(stripLegacySizesMarker(row.fragrance_base)),
+        base: splitLegacyNotes(stripLegacyMarkers(row.fragrance_base)),
       };
 
       return {
@@ -864,7 +997,7 @@ export const ProductService = {
         description: (row.description as string | null) ?? null,
         sku: (row.sku as string) ?? '',
         price,
-        card_price: row.card_price != null ? Number(row.card_price) : null,
+        card_price: row.card_price != null ? Number(row.card_price) : fallbackCardPrice,
         promotional_price: promo,
         effective_price: computeEffectivePrice(price, promo),
         fragrance_notes: {
@@ -905,6 +1038,9 @@ export const ProductService = {
     const price = row.price as number;
     const promo = row.promotional_price as number | null;
     const fallbackLegacySizes = extractLegacySizes(row.fragrance_base);
+    const fallbackCardPrice =
+      extractNotesCardPrice(row.fragrance_notes) ??
+      extractLegacyCardPrice(row.fragrance_base);
     const normalizedFragranceNotes = normalizeFragranceNotes(row.fragrance_notes);
 
     return {
@@ -913,7 +1049,7 @@ export const ProductService = {
       description: row.description as string | null,
       sku: row.sku as string,
       price,
-      card_price: row.card_price != null ? Number(row.card_price) : null,
+      card_price: row.card_price != null ? Number(row.card_price) : fallbackCardPrice,
       promotional_price: promo,
       effective_price: computeEffectivePrice(price, promo),
       fragrance_notes: {

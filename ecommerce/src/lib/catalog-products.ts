@@ -56,13 +56,20 @@ function mapProduct(product: ProductWithDetails): Product {
   const categorySlug = firstCategory?.slug
   const isNew = isRecentlyCreated(product.created_at)
 
+  const cardPrice =
+    typeof product.card_price === 'number' &&
+    Number.isFinite(product.card_price) &&
+    product.card_price > 0
+      ? product.card_price
+      : undefined
+
   return {
     id: product.id,
     slug: resolveSlug(product),
     name: product.name,
     brand: resolveBrand(product),
     price: displayPrice,
-    cardPrice: product.card_price ?? undefined,
+    cardPrice,
     originalPrice: hasPromotion ? product.price : undefined,
     rating: 5,
     reviewCount: 0,
@@ -90,19 +97,32 @@ export async function getCatalogProducts(): Promise<Product[]> {
   noStore()
 
   try {
-    const response = await ProductService.list(
-      {
-        page: 1,
-        limit: 100,
-        is_active: undefined,
-        sort: 'created_at',
-        order: 'desc',
-      },
-      false
-    )
+    const allItems: ProductWithDetails[] = []
+    let page = 1
+    const maxPages = 10
 
-    if (response.data.length > 0) {
-      return response.data.map(mapProduct)
+    while (page <= maxPages) {
+      const response = await ProductService.list(
+        {
+          page,
+          limit: 100,
+          is_active: undefined,
+          sort: 'created_at',
+          order: 'desc',
+        },
+        false
+      )
+
+      allItems.push(...response.data)
+
+      if (!response.pagination.has_next || response.data.length === 0) {
+        break
+      }
+      page += 1
+    }
+
+    if (allItems.length > 0) {
+      return allItems.map(mapProduct)
     }
   } catch (error) {
     console.error('[catalog-products] live catalog failed', error)
