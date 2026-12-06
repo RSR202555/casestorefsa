@@ -88,7 +88,13 @@ export async function middleware(request: NextRequest) {
   // Para rotas admin: o papel é verificado no route handler (não aqui,
   // pois o middleware Edge não tem acesso ao banco com service key).
   // O middleware apenas garante que o usuário está autenticado.
-  const isAdminRoute = ADMIN_ROUTES.some((r) => pathname.startsWith(r));
+  // GET em /api/products e /api/products/[id] são públicos para o catálogo.
+  const isPublicProductRead =
+    request.method === 'GET' &&
+    (pathname === '/api/products' ||
+      /^\/api\/products\/[^/]+$/.test(pathname));
+  const isAdminRoute =
+    !isPublicProductRead && ADMIN_ROUTES.some((r) => pathname.startsWith(r));
   if (isAdminRoute && !user) {
     return NextResponse.json(
       { data: null, error: { code: 'UNAUTHORIZED', message: 'Não autenticado' } },

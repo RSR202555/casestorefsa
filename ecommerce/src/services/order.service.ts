@@ -6,6 +6,7 @@
 import { createServiceClient } from '@/lib/supabase/server';
 import { AuditService } from './audit.service';
 import { InventoryService } from './inventory.service';
+import { resolveProductCardPrice } from './product.service';
 import { buildPaginationResult } from '@/lib/utils';
 import type {
   DbOrder,
@@ -235,20 +236,26 @@ export const OrderService = {
         }
       }
 
-      const price = prod.price as number;
-      const promo = prod.promotional_price as number | null;
-      const effective = promo != null && promo < price ? promo : price;
+      const cashBasePrice = Number(prod.price ?? 0);
+      const promo = prod.promotional_price == null ? null : Number(prod.promotional_price);
+      const cashEffective = promo != null && promo < cashBasePrice ? promo : cashBasePrice;
+      const cardPrice = resolveProductCardPrice(prod);
+      const effectiveCardPrice =
+        input.payment_method === 'credit_card' && cardPrice != null && cardPrice > 0
+          ? cardPrice
+          : null;
+      const effective = effectiveCardPrice ?? cashEffective;
 
       return {
         product_id: item.product_id,
         sku: prod.sku as string,
         name: prod.name as string,
-        unit_price: price,
-        promotional_price: promo,
+        unit_price: effectiveCardPrice ?? cashBasePrice,
+        promotional_price: effectiveCardPrice !== null ? null : promo,
         effective_price: effective,
         quantity: item.quantity,
-        subtotal: effective * item.quantity,
-        image: ((prod.images as string[]) ?? [])[0] ?? null,
+        subtotal: parseFloat((effective * item.quantity).toFixed(2)),
+        image: ((prod.images as string[]) ?? (prod.image_urls as string[]) ?? [])[0] ?? null,
       };
     });
 

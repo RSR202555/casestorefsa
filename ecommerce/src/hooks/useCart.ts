@@ -6,7 +6,8 @@ export interface CartItem {
   product_id: string
   name: string
   brand: string
-  price: number      // preço efetivo (com desconto, se houver)
+  price: number      // preço efetivo à vista (com desconto, se houver)
+  card_price?: number | null
   image: string
   slug: string
   quantity: number
@@ -54,7 +55,7 @@ export function useCart() {
         const next = exists
           ? prev.map((i) =>
               i.product_id === item.product_id
-                ? { ...i, quantity: i.quantity + qty }
+                ? { ...i, ...item, quantity: i.quantity + qty }
                 : i
             )
           : [...prev, { ...item, quantity: qty }]

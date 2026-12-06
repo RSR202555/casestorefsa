@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useEffect, useState } from 'react'
-import { useCart } from '@/hooks/useCart'
+import { type CartItem, useCart } from '@/hooks/useCart'
 
 // Dimensões padrão de um perfume embalado (em cm) e peso estimado por item
 const PKG = { weight_grams: 400, length_cm: 20, height_cm: 15, width_cm: 12 }
@@ -44,7 +44,7 @@ function maskCpf(value: string) {
 
 export default function CheckoutPage() {
   const router = useRouter()
-  const { items, total, clearCart } = useCart()
+  const { items, clearCart } = useCart()
 
   const [customer, setCustomer] = useState({
     full_name: '', email: '', phone: '', cpf: '',
@@ -54,6 +54,9 @@ export default function CheckoutPage() {
     neighborhood: '', city: '', state: '', zip_code: '',
   })
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('pix')
+  const [livePrices, setLivePrices] = useState<
+    Record<string, { effective_price: number; card_price: number | null }>
+  >({})
 
   // Frete
   const [shippingOptions, setShippingOptions] = useState<ShippingOption[]>([])
@@ -73,7 +76,120 @@ export default function CheckoutPage() {
   const [couponError, setCouponError] = useState<string | null>(null)
   const [couponSuccess, setCouponSuccess] = useState<string | null>(null)
 
-  const grandTotal = Math.max(0, total - couponDiscount) + (selectedShipping?.price ?? 0)
+  const cartIdsKey = items.map((i) => i.product_id).sort().join(',')
+
+  function getItemUnitPrice(item: CartItem, method: PaymentMethod): number {
+    const live = livePrices[item.product_id]
+    const cashPrice = live?.effective_price ?? item.price
+    const cardPrice = live ? live.card_price : (item.card_price ?? null)
+    if (method === 'credit_card' && typeof cardPrice === 'number' && cardPrice > 0) {
+      return cardPrice
+    }
+    return cashPrice
+  }
+
+  const pixSubtotal = parseFloat(
+    items.reduce((sum, item) => sum + getItemUnitPrice(item, 'pix') * item.quantity, 0).toFixed(2)
+  )
+  const cardSubtotal = parseFloat(
+    items.reduce((sum, item) => sum + getItemUnitPrice(item, 'credit_card') * item.quantity, 0).toFixed(2)
+  )
+  const activeSubtotal = paymentMethod === 'credit_card' ? cardSubtotal : pixSubtotal
+  const grandTotal = parseFloat(
+    (Math.max(0, activeSubtotal - couponDiscount) + (selectedShipping?.price ?? 0)).toFixed(2)
+  )
+
+  // Busca preços atualizados dos produtos (inclusive card_price) no servidor
+  useEffect(() => {
+    if (!cartIdsKey) {
+      setLivePrices({})
+      return
+    }
+    let active = true
+    const uniqueIds = Array.from(new Set(cartIdsKey.split(',').filter(Boolean)))
+
+    Promise.all(
+      uniqueIds.map(async (id) => {
+        try {
+          const res = await fetch(`/api/products/${id}`, {
+            credentials: 'include',
+            cache: 'no-store',
+          })
+          if (!res.ok) return null
+          const payload = (await res.json()) as {
+            data?: {
+              id: string
+              price: number
+              effective_price?: number
+              card_price?: number | null
+            }
+          }
+          if (!payload.data) return null
+          return {
+            id: payload.data.id,
+            effective_price: Number(payload.data.effective_price ?? payload.data.price),
+            card_price:
+              payload.data.card_price != null && Number(payload.data.card_price) > 0
+                ? Number(payload.data.card_price)
+                : null,
+          }
+        } catch {
+          return null
+        }
+      })
+    ).then((results) => {
+      if (!active) return
+      const next: Record<string, { effective_price: number; card_price: number | null }> = {}
+      for (const entry of results) {
+        if (entry) {
+          next[entry.id] = {
+            effective_price: entry.effective_price,
+            card_price: entry.card_price,
+          }
+        }
+      }
+      setLivePrices(next)
+    })
+
+    return () => {
+      active = false
+    }
+  }, [cartIdsKey])
+
+  // Recalcula desconto do cupom se a forma de pagamento alterar o subtotal
+  const appliedCouponCode = appliedCoupon?.code ?? null
+  useEffect(() => {
+    if (!appliedCouponCode) return
+    let active = true
+
+    fetch('/api/coupons/validate', {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        code: appliedCouponCode,
+        subtotal: activeSubtotal,
+      }),
+    })
+      .then(async (res) => ({ ok: res.ok, body: await res.json() }))
+      .then(({ ok, body }) => {
+        if (!active) return
+        if (!ok || body.error) {
+          setAppliedCoupon(null)
+          setCouponDiscount(0)
+          setCouponSuccess(null)
+          setCouponError(body.error?.message ?? 'Cupom não aplicável ao valor atual')
+          return
+        }
+        setCouponDiscount(body.data.discount)
+        setCouponError(null)
+      })
+      .catch(() => null)
+
+    return () => {
+      active = false
+    }
+  }, [activeSubtotal, appliedCouponCode])
 
   // Pré-preenche dados do cliente com o perfil autenticado
   useEffect(() => {
@@ -158,7 +274,7 @@ export default function CheckoutPage() {
           length_cm: PKG.length_cm,
           height_cm: PKG.height_cm,
           width_cm: PKG.width_cm,
-          declared_value: total,
+          declared_value: activeSubtotal,
         }),
       })
       const result = await res.json() as { data?: { options: ShippingOption[] }; error?: { message: string } }
@@ -195,7 +311,7 @@ export default function CheckoutPage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           code: couponInput.trim().toUpperCase(),
-          subtotal: total,
+          subtotal: activeSubtotal,
         }),
       })
 
@@ -505,7 +621,11 @@ export default function CheckoutPage() {
                       </div>
                       <div>
                         <p className="font-semibold text-neutral-900">{method === 'pix' ? 'PIX' : 'Cartão de crédito'}</p>
-                        <p className="text-xs text-neutral-500">{method === 'pix' ? 'Aprovação imediata' : 'Até 12x'}</p>
+                        <p className="text-xs text-neutral-500">
+                          {method === 'pix'
+                            ? `Aprovação imediata · ${formatCurrency(pixSubtotal)}`
+                            : `Até 12x · ${formatCurrency(cardSubtotal)}`}
+                        </p>
                       </div>
                       {paymentMethod === method && (
                         <div className="ml-auto flex h-5 w-5 items-center justify-center rounded-full bg-primary-500 text-white">
@@ -536,12 +656,15 @@ export default function CheckoutPage() {
                 <h2 className="text-lg font-semibold text-neutral-900">Resumo</h2>
 
                 <div className="mt-4 space-y-2.5 text-sm">
-                  {items.map((item) => (
-                    <div key={item.product_id} className="flex justify-between text-neutral-600">
-                      <span className="truncate pr-2">{item.name} × {item.quantity}</span>
-                      <span className="shrink-0 font-medium">{formatCurrency(item.price * item.quantity)}</span>
-                    </div>
-                  ))}
+                  {items.map((item) => {
+                    const unitPrice = getItemUnitPrice(item, paymentMethod)
+                    return (
+                      <div key={item.product_id} className="flex justify-between text-neutral-600">
+                        <span className="truncate pr-2">{item.name} × {item.quantity}</span>
+                        <span className="shrink-0 font-medium">{formatCurrency(unitPrice * item.quantity)}</span>
+                      </div>
+                    )
+                  })}
                 </div>
 
                 {/* Cupom de Desconto */}
@@ -591,8 +714,10 @@ export default function CheckoutPage() {
 
                 {/* Subtotal */}
                 <div className="flex justify-between text-sm text-neutral-600">
-                  <span>Subtotal</span>
-                  <span>{formatCurrency(total)}</span>
+                  <span>
+                    Subtotal ({paymentMethod === 'credit_card' ? 'no cartão' : 'à vista'})
+                  </span>
+                  <span>{formatCurrency(activeSubtotal)}</span>
                 </div>
 
                 {/* Desconto */}

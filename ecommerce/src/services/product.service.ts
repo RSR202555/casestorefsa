@@ -109,6 +109,17 @@ function extractNotesCardPrice(value: unknown): number | null {
   return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
 }
 
+export function resolveProductCardPrice(row: Record<string, unknown>): number | null {
+  if (row.card_price != null) {
+    const parsed = Number(row.card_price);
+    if (Number.isFinite(parsed) && parsed > 0) return parsed;
+  }
+  return (
+    extractNotesCardPrice(row.fragrance_notes) ??
+    extractLegacyCardPrice(row.fragrance_base)
+  );
+}
+
 function stripLegacyMarkers(value: unknown): string {
   if (typeof value !== 'string') return '';
 
@@ -982,9 +993,7 @@ export const ProductService = {
       const reservedStock = Number(row.reserved_stock ?? 0);
       const lowStockThreshold = Number(row.low_stock_threshold ?? 0);
       const legacySizes = extractLegacySizes(row.fragrance_base);
-      const fallbackCardPrice =
-        extractNotesCardPrice(row.fragrance_notes) ??
-        extractLegacyCardPrice(row.fragrance_base);
+      const resolvedCardPrice = resolveProductCardPrice(row);
       const legacyNotes = {
         top: splitLegacyNotes(row.fragrance_top),
         heart: splitLegacyNotes(row.fragrance_heart),
@@ -997,7 +1006,7 @@ export const ProductService = {
         description: (row.description as string | null) ?? null,
         sku: (row.sku as string) ?? '',
         price,
-        card_price: row.card_price != null ? Number(row.card_price) : fallbackCardPrice,
+        card_price: resolvedCardPrice,
         promotional_price: promo,
         effective_price: computeEffectivePrice(price, promo),
         fragrance_notes: {
@@ -1038,9 +1047,7 @@ export const ProductService = {
     const price = row.price as number;
     const promo = row.promotional_price as number | null;
     const fallbackLegacySizes = extractLegacySizes(row.fragrance_base);
-    const fallbackCardPrice =
-      extractNotesCardPrice(row.fragrance_notes) ??
-      extractLegacyCardPrice(row.fragrance_base);
+    const resolvedCardPrice = resolveProductCardPrice(row);
     const normalizedFragranceNotes = normalizeFragranceNotes(row.fragrance_notes);
 
     return {
@@ -1049,7 +1056,7 @@ export const ProductService = {
       description: row.description as string | null,
       sku: row.sku as string,
       price,
-      card_price: row.card_price != null ? Number(row.card_price) : fallbackCardPrice,
+      card_price: resolvedCardPrice,
       promotional_price: promo,
       effective_price: computeEffectivePrice(price, promo),
       fragrance_notes: {

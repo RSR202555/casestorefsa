@@ -29,6 +29,16 @@ export default function ProductCard({ product, priority = false }: ProductCardPr
     ? Math.round((1 - product.price / product.originalPrice) * 100)
     : 0
 
+  const cartItemPayload = {
+    product_id: product.id,
+    name: product.name,
+    brand: product.brand,
+    price: product.price,
+    card_price: product.cardPrice ?? null,
+    image: product.image,
+    slug: product.slug,
+  }
+
   return (
     <Link href={`/products/${product.slug}`}>
       <article className="group relative overflow-hidden rounded-[1.5rem] bg-white shadow-soft transition-all duration-300 hover:-translate-y-1 hover:shadow-card">
@@ -129,7 +139,7 @@ export default function ProductCard({ product, priority = false }: ProductCardPr
               onClick={(e) => {
                 e.preventDefault()
                 e.stopPropagation()
-                addItem({ product_id: product.id, name: product.name, brand: product.brand, price: product.price, image: product.image, slug: product.slug })
+                addItem(cartItemPayload)
                 router.push('/checkout')
               }}
               className="rounded-xl border border-primary-500 px-2.5 py-2.5 text-[11px] font-semibold text-primary-500 transition-colors hover:bg-primary-50 sm:px-3 sm:text-xs"
@@ -140,7 +150,7 @@ export default function ProductCard({ product, priority = false }: ProductCardPr
               onClick={(e) => {
                 e.preventDefault()
                 e.stopPropagation()
-                addItem({ product_id: product.id, name: product.name, brand: product.brand, price: product.price, image: product.image, slug: product.slug })
+                addItem(cartItemPayload)
                 setAddedToCart(true)
                 setTimeout(() => setAddedToCart(false), 2000)
               }}
